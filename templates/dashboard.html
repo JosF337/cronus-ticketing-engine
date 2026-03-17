@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cronus | V2 Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+    <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+</head>
+<body class="bg-[#F8FAFC] text-slate-900 min-h-screen relative selection:bg-rose-200">
+
+    <header class="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+            <img src="/static/logo-horizontal.png" alt="Cronus Steel Detailing" class="h-10 w-auto hover:scale-105 transition-transform cursor-pointer">
+            <!-- 
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 bg-slate-900 rounded-lg flex items-center justify-center shadow-sm">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                </div>
+                <span class="font-black text-lg tracking-tight">Cronus Ticketing</span>
+            </div>
+            -->
+            <button onclick="logout()" class="text-sm font-bold text-slate-400 hover:text-rose-500 transition-colors">Sign Out</button>
+        </div>
+    </header>
+
+    <main id="app-viewport" class="max-w-6xl mx-auto p-6 pb-32">
+        </main>
+
+    <nav class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur-xl border border-slate-200 px-6 py-3 rounded-full shadow-2xl flex items-center space-x-6 z-50">
+        
+        <button onclick="loadView('home')" class="text-slate-400 hover:text-slate-900 transition-colors group p-2">
+            <svg class="w-6 h-6 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
+        </button>
+        
+        <button onclick="loadView('raise')" class="text-white bg-blue-600 hover:bg-blue-700 px-6 py-2.5 rounded-full transition-all flex items-center gap-2 shadow-lg shadow-blue-500/30 hover:scale-105">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4"></path></svg>
+            <span class="text-sm font-black tracking-wide">NEW SIGNAL</span>
+        </button>
+
+        <button onclick="loadView('admin')" id="nav-admin" class="hidden text-slate-400 hover:text-slate-900 transition-colors group p-2">
+            <svg class="w-6 h-6 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+        </button>
+    </nav>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

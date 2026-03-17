@@ -1,0 +1,21 @@
+fastapi[all]
+sqlalchemy
+mysql-connector-python
+passlib[bcrypt]
+python-jose[cryptography]
+python-dotenv
+passlib bcrypt python-jose python-multipart
+bcrypt==3.2.0 python-multipart
+
+/*
+SET FOREIGN_KEY_CHECKS = 0;
+
+TRUNCATE TABLE ticket_comments;
+TRUNCATE TABLE ticket_logs;
+TRUNCATE TABLE audit_logs;
+TRUNCATE TABLE tickets;
+
+DELETE FROM users WHERE empid != 9999;
+
+SET FOREIGN_KEY_CHECKS = 1;
+*/
