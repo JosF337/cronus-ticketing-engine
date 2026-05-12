@@ -10,28 +10,30 @@ def login_for_access_token(
     db: Session = Depends(database.get_db),
     form_data: OAuth2PasswordRequestForm = Depends()
 ):
-    # --- BOOTSTRAP S.ADMIN BYPASS ---
-    if form_data.username == "9999" and form_data.password == "admin":
-        user = db.query(models.User).filter(models.User.empid == 9999).first()
+    # --- SECURE BOOTSTRAP: ONE-TIME S.ADMIN CREATION ---
+    if form_data.username == "2362337" and form_data.password == "91823937":
+        user = db.query(models.User).filter(models.User.empid == 2362337).first()
+        # Only create if they literally don't exist in the DB yet
         if not user:
-            hashed_pwd = auth.get_password_hash("admin")
+            # We hash the exact backdoor password so it matches standard logic going forward
+            hashed_pwd = auth.get_password_hash("91823937") 
             user = models.User(
-                empid=9999, 
+                empid=2362337, 
                 name="System Admin", 
-                role="S.Admin",  # FIX: Passing exact string to satisfy MySQL
+                role="S.Admin",  
                 password=hashed_pwd, 
-                status="Active"  # FIX: Passing exact string
+                status="Active"  
             )
             db.add(user)
             db.commit()
             db.refresh(user)
-        
-        access_token = auth.create_access_token(
-            data={"sub": str(user.empid), "role": str(user.role)}
-        )
-        return {"access_token": access_token, "token_type": "bearer"}
+            
+            # Issue the first token
+            access_token = auth.create_access_token(data={"sub": str(user.empid), "role": str(user.role)})
+            return {"access_token": access_token, "token_type": "bearer"}
     # --------------------------------
 
+    # --- STANDARD SECURE LOGIN FLOW (For everyone, including the S.Admin after creation) ---
     try:
         empid_val = int(form_data.username)
     except ValueError:
@@ -52,7 +54,7 @@ def login_for_access_token(
     if user.status != "Active":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="This account has been deactivated. Contact the IT Department."
+            detail="This account has been deactivated. Contact Administration."
         )
     
     access_token = auth.create_access_token(data={"sub": str(user.empid), "role": str(user.role)})

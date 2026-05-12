@@ -11,7 +11,8 @@ from . import database, models
 # Pull security variables from .env
 SECRET_KEY = os.getenv("SECRET_KEY", "your_super_secret_key_here")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "480")) # 8 hours
+# --- ENTERPRISE UPGRADE: 10-Minute Lockout ---
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "10")) 
 
 # Setup the BCrypt hasher
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -53,7 +54,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     user = db.query(models.User).filter(models.User.empid == token_data).first()
     
     # Check if the user exists AND if their status is Active (Soft-Delete check)
-    if user is None or user.status != models.StatusEnum.Active:
+    if user is None or user.status != "Active":
         raise credentials_exception
         
     return user

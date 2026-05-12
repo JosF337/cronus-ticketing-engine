@@ -1,7 +1,6 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
 from typing import Optional, List
 from datetime import datetime
-from .models import RoleEnum, StatusEnum, TicketStatusEnum
 
 # --- Department Schemas ---
 class DepartmentBase(BaseModel):
@@ -15,13 +14,31 @@ class DepartmentOut(DepartmentBase):
     id: int
     model_config = ConfigDict(from_attributes=True)
 
+# --- PHASE 2: Category Schemas ---
+class TicketCategoryBase(BaseModel):
+    name: str
+    dept_id: int
+    approval_distance: int = 1
+
+class TicketCategoryCreate(TicketCategoryBase):
+    pass
+
+class TicketCategoryUpdate(BaseModel):
+    is_active: bool
+
+class TicketCategoryOut(TicketCategoryBase):
+    id: int
+    is_active: bool
+    model_config = ConfigDict(from_attributes=True)
+
 # --- User Schemas ---
 class UserBase(BaseModel):
     empid: int
     name: str
     email: Optional[EmailStr] = None
-    role: RoleEnum
+    role: str = "Standard"
     dept_id: Optional[int] = None
+    tier: int = 1 # PHASE 2: Replaces job-title hardcoding for approval routing
 
 class UserCreate(UserBase):
     password: str
@@ -30,7 +47,7 @@ class UserCreate(UserBase):
 class UserOut(UserBase):
     id: int
     reporting_to_id: Optional[int] = None
-    status: StatusEnum
+    status: str
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
 
@@ -59,20 +76,27 @@ class CommentOut(BaseModel):
     id: int
     message: str
     timestamp: datetime
-    # FIX: Make author optional to prevent crashes from deleted users
     author: Optional[UserMinimal] = None 
+    model_config = ConfigDict(from_attributes=True)
+
+# --- PHASE 2: Impact Tracker Schema ---
+class ImpactOut(BaseModel):
+    id: int
+    user_id: int
+    timestamp: datetime
     model_config = ConfigDict(from_attributes=True)
 
 # --- Ticket Schemas ---
 class TicketBase(BaseModel):
     target_dept_id: int
-    issue_type: str = Field(..., max_length=50)
+    category_id: int # PHASE 2: Replaced issue_type
     title: str = Field(..., max_length=150)
-    # Give enough character space for 250 words (approx 1500-2000 chars)
     message: str = Field(..., max_length=2000) 
+    priority: int = 3
 
 class TicketCreate(TicketBase):
-    # Enforcing the 250-word limit
+    is_privatized: bool = False
+    
     @field_validator('message')
     @classmethod
     def limit_words(cls, v: str) -> str:
@@ -80,10 +104,18 @@ class TicketCreate(TicketBase):
             raise ValueError('Message must not exceed 250 words.')
         return v
 
-class TicketUpdate(BaseModel):
-    status: Optional[TicketStatusEnum] = None
-    handler_id: Optional[int] = None
+class TicketEditPayload(BaseModel):
+    title: str
+    message: str
+    priority: int
+
+class TicketStatusUpdate(BaseModel):
+    status: Optional[str] = None
+    sub_status: Optional[str] = None
     is_starred: Optional[bool] = None
+
+class TicketManagerApproval(BaseModel):
+    manager_approval: str
 
 class TicketOut(TicketBase):
     id: int
@@ -94,18 +126,33 @@ class TicketOut(TicketBase):
     is_starred: bool
     created_at: datetime
 
+    priority: int
+    sub_status: Optional[str] = None
+
+    is_privatized: bool
+    is_public_alert: bool # PHASE 2: Global Broadcast Flag
+    release_time: Optional[datetime] = None
+
     manager_approval: Optional[str] = "Pending"
     manager_approver_id: Optional[int] = None
-    manager_approver: Optional[UserMinimal] = None
     
     # Relationships
+    category: Optional[TicketCategoryOut] = None # PHASE 2: Replaces raw string
+    manager_approver: Optional[UserMinimal] = None
     creator: Optional[UserMinimal] = None
     handler: Optional[UserMinimal] = None
     comments: List[CommentOut] = []
+    impacts: List[ImpactOut] = [] # PHASE 2: "Report as Affected" data
     
     model_config = ConfigDict(from_attributes=True)
 
-# --- Ticket Log Schemas ---
+# --- ENTERPRISE UPGRADE: Pagination Schema ---
+class PaginatedTickets(BaseModel):
+    total_count: int
+    page: int
+    limit: int
+    tickets: List[TicketOut]
+
 class TicketLogOut(BaseModel):
     id: int
     ticket_id: int
@@ -113,6 +160,3 @@ class TicketLogOut(BaseModel):
     status_change: str
     timestamp: datetime
     model_config = ConfigDict(from_attributes=True)
-
-class TicketManagerApproval(BaseModel):
-    manager_approval: str
