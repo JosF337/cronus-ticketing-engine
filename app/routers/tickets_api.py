@@ -22,7 +22,6 @@ def create_category(
     if current_user.role not in ["Admin", "S.Admin"]: 
         raise HTTPException(status_code=403, detail="Only Admins can configure routing categories.")
     
-    # Dept Admins can only create categories for their own department
     if current_user.role == "Admin" and payload.dept_id != current_user.dept_id:
         raise HTTPException(status_code=403, detail="You can only assign categories to your own department.")
 
@@ -45,7 +44,6 @@ def toggle_category(
     if current_user.role not in ["Admin", "S.Admin"] or (current_user.role == "Admin" and category.dept_id != current_user.dept_id):
         raise HTTPException(status_code=403, detail="Unauthorized to modify this category.")
 
-    # Soft-Delete logic
     category.is_active = payload.is_active
     db.commit()
     db.refresh(category)
@@ -56,7 +54,7 @@ def get_active_categories(db: Session = Depends(database.get_db)):
     return db.query(models.TicketCategory).filter(models.TicketCategory.is_active == True).all()
 
 # ==========================================
-# 2. CORE TICKET CREATION & DISTANCE ROUTING
+# 2. CORE TICKET CREATION & THE AUTHORITY CLIMBER
 # ==========================================
 @router.post("/", response_model=schemas.TicketOut)
 def create_ticket(
@@ -76,7 +74,6 @@ def create_ticket(
     if not category or not category.is_active:
         raise HTTPException(status_code=400, detail="Invalid or inactive category.")
 
-    # File Handling
     file_url = None
     if file:
         file_ext = file.filename.split(".")[-1]
@@ -87,54 +84,53 @@ def create_ticket(
             shutil.copyfileobj(file.file, buffer)
         file_url = file_path
 
-    # --- THE DISTANCE-BASED ALGORITHM ---
+    # --- THE AUTHORITY CLIMBER ALGORITHM (V2.1) ---
     distance = category.approval_distance
     assigned_approver_id = None
     auto_approval_status = "Pending"
 
-    if distance == 0 or current_user.role == "S.Admin":
+    # Rule 1: Executive Override
+    if current_user.tier >= 4 or distance == 0:
         auto_approval_status = "Approved"
     else:
-        current_chain_user = current_user
-        steps_taken = 0
-        visited_ids = set() # Safety Break for Infinite Loops
+        # Rule 2: Distance Targeting (Dist 1 = Tier 2, Dist 2 = Tier 3, Dist 3 = Tier 4)
+        target_tier = distance + 1  
         
-        while steps_taken < distance:
-            if current_chain_user.id in visited_ids:
-                break # Loop detected, break and trigger failsafe
+        current_chain_user = current_user
+        visited_ids = set() 
+        
+        # Rule 3: The Climb (Finding the required authority tier)
+        while current_chain_user.tier < target_tier:
             visited_ids.add(current_chain_user.id)
             
             if current_chain_user.reporting_to_id is None:
-                break # Reached the CEO/Top. Break and trigger failsafe.
+                # Rule 4: The Ceiling Failsafe (Top of company reached)
+                auto_approval_status = "Approved"
+                break
                 
-            current_chain_user = db.query(models.User).filter(models.User.id == current_chain_user.reporting_to_id).first()
-            if not current_chain_user:
-                break # Database edge-case failsafe
+            next_manager = db.query(models.User).filter(models.User.id == current_chain_user.reporting_to_id).first()
             
-            steps_taken += 1
+            if not next_manager or next_manager.id in visited_ids:
+                auto_approval_status = "Approved"
+                break
+                
+            current_chain_user = next_manager
 
-        if steps_taken < distance:
-            # TOP-OUT FAILSAFE: Route to Target Department Admin
-            target_admin = db.query(models.User).filter(
-                models.User.dept_id == category.dept_id,
-                models.User.role == "Admin"
-            ).first()
-            assigned_approver_id = target_admin.id if target_admin else None 
-        else:
+        if auto_approval_status == "Pending":
             assigned_approver_id = current_chain_user.id
 
     new_ticket = models.Ticket(
-        target_dept_id=category.dept_id, # Derived strictly from Category
+        target_dept_id=category.dept_id,
         category_id=category.id,
         title=title,
         message=message,
         priority=priority,
         is_privatized=is_privatized,
-        release_time=datetime.utcnow() + timedelta(minutes=3), # 3-Minute Absolute Buffer Lock
+        release_time=datetime.utcnow() + timedelta(minutes=3),
         creator_id=current_user.id,
-        status="Draft", # Starts in Draft state
+        status="Draft",
         manager_approval=auto_approval_status,
-        manager_approver_id=assigned_approver_id, # Pre-assigns the target approver
+        manager_approver_id=assigned_approver_id,
         attachment_path=file_url
     )
 
@@ -148,16 +144,21 @@ def create_ticket(
 
     return new_ticket
 
-
-
 # ==========================================
-# 3. THE POLICY ENGINE & CTE FETCHING
+# 3. THE FETCH ENGINE (Views & RBAC Filters)
+# ==========================================
+# ==========================================
+# 3. THE FETCH ENGINE (Views & RBAC Filters)
 # ==========================================
 @router.get("/", response_model=schemas.PaginatedTickets)
 def get_tickets(
     page: int = 1, 
     limit: int = 60, 
-    tab: str = "active",
+    tab: str = "active", 
+    filter_state: str = "ALL", 
+    scope: str = "my_signals", 
+    sort_by: str = "date_desc",  # V2.2 ADDITION: Sorting Engine
+    search: str = "",            # V2.2 ADDITION: Search Engine
     db: Session = Depends(database.get_db), 
     current_user: models.User = Depends(auth.get_current_user)
 ):
@@ -165,64 +166,107 @@ def get_tickets(
     now = datetime.utcnow()
 
     # --- THE POLICY ENGINE: 3-Minute Buffer Lock ---
-    # Hide tickets in buffer unless you are the creator or the assigned manager
     query = query.filter(
         or_(
             models.Ticket.release_time <= now,
-            models.Ticket.creator_id == current_user.id,
-            models.Ticket.manager_approver_id == current_user.id
+            models.Ticket.creator_id == current_user.id
         )
     )
 
-    # --- TAB ROUTING LOGIC ---
+    # --- V2.2 SEARCH ENGINE ---
+    if search:
+        search_term = f"%{search}%"
+        # If the user typed a number, check if it matches a Ticket ID
+        id_filter = models.Ticket.id == int(search) if search.isdigit() else text("1=0")
+        
+        query = query.filter(
+            or_(
+                models.Ticket.title.ilike(search_term),
+                models.Ticket.message.ilike(search_term),
+                id_filter
+            )
+        )
+
+    # --- TAB 1: ACTIVE DESK ---
     if tab == "active":
-        if current_user.role == "Standard":
-            # Standards only see their own active tickets
-            query = query.filter(models.Ticket.creator_id == current_user.id)
-            
-        elif current_user.role in ["Leader", "Admin", "S.Admin"]:
-            # THE CTE RECURSIVE ORG-CHART QUERY
-            raw_sql = text("""
-                WITH RECURSIVE Subordinates AS (
-                    SELECT id FROM users WHERE reporting_to_id = :mgr_id
-                    UNION ALL
-                    SELECT u.id FROM users u
-                    INNER JOIN Subordinates s ON u.reporting_to_id = s.id
+        query = query.filter(models.Ticket.status.not_in(["Resolved", "Aborted", "Rejected"]))
+        
+        if current_user.role != "S.Admin":
+            query = query.filter(
+                or_(
+                    models.Ticket.target_dept_id == current_user.dept_id,
+                    models.Ticket.creator_id == current_user.id
                 )
-                SELECT id FROM Subordinates;
-            """)
-            result = db.execute(raw_sql, {"mgr_id": current_user.id}).fetchall()
-            subordinate_ids = [row[0] for row in result]
-            
-            if current_user.role in ["Admin", "S.Admin"]:
-                # Admins see their department's tickets + their subordinates + their own
+            )
+            if current_user.tier < 4:
                 query = query.filter(
                     or_(
-                        models.Ticket.target_dept_id == current_user.dept_id,
-                        models.Ticket.creator_id.in_(subordinate_ids),
-                        models.Ticket.creator_id == current_user.id
-                    )
-                )
-            else:
-                # Leaders see their subordinates + their own
-                query = query.filter(
-                    or_(
-                        models.Ticket.creator_id.in_(subordinate_ids),
+                        models.Ticket.is_privatized == False,
                         models.Ticket.creator_id == current_user.id
                     )
                 )
 
+        if filter_state == "OUTBOUND":
+            query = query.filter(models.Ticket.creator_id == current_user.id)
+        elif filter_state == "OPEN":
+            query = query.filter(models.Ticket.status == "Open")
+        elif filter_state == "IN_PROGRESS":
+            query = query.filter(models.Ticket.status == "In-Progress")
+        elif filter_state == "MY_CLAIMS":
+            query = query.filter(models.Ticket.handler_id == current_user.id)
+
+    # --- TAB 2: APPROVAL QUEUE ---
+    elif tab == "approvals":
+        query = query.filter(models.Ticket.manager_approver_id == current_user.id)
+        if filter_state == "OPEN":
+            query = query.filter(models.Ticket.manager_approval == "Pending")
+
+    # --- TAB 3: SYSTEM ALERTS ---
     elif tab == "alerts":
-        # Global Broadcasts visibility
         query = query.filter(models.Ticket.is_public_alert == True)
 
-    # Pagination Execution
+    # --- TAB 4: THE ARCHIVE ---
+    elif tab == "archive":
+        query = query.filter(models.Ticket.status.in_(["Resolved", "Rejected", "Aborted"]))
+        
+        if current_user.role != "S.Admin":
+            if scope == "my_signals" or current_user.tier == 1:
+                query = query.filter(models.Ticket.creator_id == current_user.id)
+            elif scope == "direct_team":
+                direct_subs = db.query(models.User.id).filter(models.User.reporting_to_id == current_user.id).all()
+                sub_ids = [sub[0] for sub in direct_subs] + [current_user.id]
+                query = query.filter(models.Ticket.creator_id.in_(sub_ids))
+            elif scope == "full_downline":
+                raw_sql = text("""
+                    WITH RECURSIVE Subordinates AS (
+                        SELECT id FROM users WHERE reporting_to_id = :mgr_id
+                        UNION ALL
+                        SELECT u.id FROM users u
+                        INNER JOIN Subordinates s ON u.reporting_to_id = s.id
+                    )
+                    SELECT id FROM Subordinates;
+                """)
+                result = db.execute(raw_sql, {"mgr_id": current_user.id}).fetchall()
+                sub_ids = [row[0] for row in result] + [current_user.id]
+                query = query.filter(models.Ticket.creator_id.in_(sub_ids))
+
+    # --- V2.2 SORTING ENGINE EXECUTION ---
+    if sort_by == "date_desc":
+        query = query.order_by(desc(models.Ticket.created_at))
+    elif sort_by == "date_asc":
+        query = query.order_by(asc(models.Ticket.created_at))
+    elif sort_by == "priority":
+        # Ascending because 1 (Critical) is lower than 5 (Non-Urgent)
+        query = query.order_by(asc(models.Ticket.priority), desc(models.Ticket.created_at))
+    elif sort_by == "dept":
+        query = query.order_by(asc(models.Ticket.target_dept_id), desc(models.Ticket.created_at))
+    else:
+        query = query.order_by(desc(models.Ticket.created_at))
+
     total_count = query.count()
-    tickets = query.order_by(desc(models.Ticket.created_at)).offset((page - 1) * limit).limit(limit).all()
+    tickets = query.offset((page - 1) * limit).limit(limit).all()
     
     return {"total_count": total_count, "page": page, "limit": limit, "tickets": tickets}
-
-
 
 # ==========================================
 # 4. TICKET ACTIONS & BUFFER CONTROLS
@@ -238,18 +282,17 @@ def get_ticket(
         raise HTTPException(status_code=404, detail="Ticket not found")
     return ticket
 
-@router.put("/{ticket_id}", response_model=schemas.TicketOut)
-def edit_ticket(
+# FIXED: Explicit /buffer path to prevent 405 routing collisions
+@router.put("/{ticket_id}/buffer", response_model=schemas.TicketOut)
+def edit_ticket_buffer(
     ticket_id: int, 
     payload: schemas.TicketEditPayload, 
     db: Session = Depends(database.get_db), 
     current_user: models.User = Depends(auth.get_current_user)
 ):
     ticket = db.query(models.Ticket).filter(models.Ticket.id == ticket_id).first()
-    if not ticket: 
-        raise HTTPException(status_code=404, detail="Ticket not found")
+    if not ticket: raise HTTPException(status_code=404, detail="Ticket not found")
     
-    # --- ANTI-EXPLOITATION BUFFER LOCK ---
     if datetime.utcnow() > ticket.release_time:
         raise HTTPException(status_code=403, detail="Buffer period expired. Modifications locked.")
     if ticket.creator_id != current_user.id:
@@ -258,10 +301,7 @@ def edit_ticket(
     ticket.title = payload.title
     ticket.message = payload.message
     ticket.priority = payload.priority
-    
-    # CRITICAL: We explicitly DO NOT update ticket.release_time here. 
-    # This prevents users from resetting the 3-minute clock to hide tickets in Limbo.
-    
+    # Clock remains un-reset to prevent limbo exploitation
     db.commit()
     db.refresh(ticket)
     return ticket
@@ -274,15 +314,12 @@ def update_ticket_status(
     current_user: models.User = Depends(auth.get_current_user)
 ):
     ticket = db.query(models.Ticket).filter(models.Ticket.id == ticket_id).first()
-    if not ticket: 
-        raise HTTPException(status_code=404, detail="Ticket not found")
+    if not ticket: raise HTTPException(status_code=404, detail="Ticket not found")
     
-    # Abort Signal Logic (Only valid during buffer)
     if payload.status == "Aborted":
         if datetime.utcnow() > ticket.release_time or ticket.creator_id != current_user.id:
             raise HTTPException(status_code=403, detail="Cannot abort signal after it breaches the buffer.")
 
-    # Apply Standard Updates
     if payload.status: ticket.status = payload.status
     if payload.sub_status is not None: ticket.sub_status = payload.sub_status
     if payload.is_starred is not None: ticket.is_starred = payload.is_starred
@@ -292,7 +329,60 @@ def update_ticket_status(
     return ticket
 
 # ==========================================
-# 5. ENTERPRISE FEATURES: IMPACTS & COMMENTS
+# 5. NEW RBAC ACTIONS (Claim & Endorse)
+# ==========================================
+@router.patch("/{ticket_id}/claim", response_model=schemas.TicketOut)
+def claim_ticket(
+    ticket_id: int, 
+    db: Session = Depends(database.get_db), 
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    ticket = db.query(models.Ticket).filter(models.Ticket.id == ticket_id).first()
+    if not ticket: raise HTTPException(status_code=404, detail="Ticket not found")
+
+    # Fulfillment Authority Check: Must be in target department or S.Admin
+    if current_user.role != "S.Admin" and current_user.dept_id != ticket.target_dept_id:
+        raise HTTPException(status_code=403, detail="You can only claim tickets assigned to your department.")
+
+    if ticket.status == "Draft" or ticket.manager_approval == "Pending":
+        raise HTTPException(status_code=400, detail="Ticket is not ready to be claimed.")
+
+    ticket.handler_id = current_user.id
+    ticket.status = "In-Progress"
+    db.commit()
+    db.refresh(ticket)
+    return ticket
+
+@router.patch("/{ticket_id}/endorse", response_model=schemas.TicketOut)
+def endorse_ticket(
+    ticket_id: int, 
+    payload: dict, # Expects {"action": "approve" | "reject"}
+    db: Session = Depends(database.get_db), 
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    ticket = db.query(models.Ticket).filter(models.Ticket.id == ticket_id).first()
+    if not ticket: raise HTTPException(status_code=404, detail="Ticket not found")
+
+    # Approval Authority Check
+    if ticket.manager_approver_id != current_user.id and current_user.role != "S.Admin":
+        raise HTTPException(status_code=403, detail="You are not the designated approver for this ticket.")
+
+    action = payload.get("action")
+    if action == "approve":
+        ticket.manager_approval = "Approved"
+        ticket.manager_approval_time = datetime.utcnow()
+        ticket.status = "Open"
+    elif action == "reject":
+        ticket.manager_approval = "Rejected"
+        ticket.status = "Rejected"
+        ticket.sub_status = "Rejected by Management Chain"
+
+    db.commit()
+    db.refresh(ticket)
+    return ticket
+
+# ==========================================
+# 6. ENTERPRISE FEATURES: IMPACTS & COMMENTS
 # ==========================================
 @router.post("/{ticket_id}/impact", response_model=schemas.ImpactOut)
 def report_impact(
@@ -301,18 +391,15 @@ def report_impact(
     current_user: models.User = Depends(auth.get_current_user)
 ):
     ticket = db.query(models.Ticket).filter(models.Ticket.id == ticket_id).first()
-    if not ticket: 
-        raise HTTPException(status_code=404, detail="Ticket not found")
+    if not ticket: raise HTTPException(status_code=404, detail="Ticket not found")
     
-    existing_impact = db.query(models.ImpactTracker).filter_by(ticket_id=ticket.id, user_id=current_user.id).first()
-    if existing_impact:
-        raise HTTPException(status_code=400, detail="Impact already recorded.")
+    existing = db.query(models.ImpactTracker).filter_by(ticket_id=ticket.id, user_id=current_user.id).first()
+    if existing: raise HTTPException(status_code=400, detail="Impact already recorded.")
         
     new_impact = models.ImpactTracker(ticket_id=ticket.id, user_id=current_user.id)
     db.add(new_impact)
     
-    # --- ACCOUNTABILITY LOGGING ---
-    # Fulfills PRD requirement: Silently create an auto-resolved child ticket in the user's history
+# RISK MITIGATION: is_impact_log flag activated to protect analytics
     child_ticket = models.Ticket(
         target_dept_id=ticket.target_dept_id,
         category_id=ticket.category_id,
@@ -321,12 +408,12 @@ def report_impact(
         priority=ticket.priority,
         creator_id=current_user.id,
         status="Resolved",
-        manager_approval="Approved"
+        manager_approval="Approved",
+        is_impact_log=True  # <- This line is now active
     )
     db.add(child_ticket)
     
     db.commit()
-    db.refresh(new_impact)
     return new_impact
 
 @router.post("/{ticket_id}/comments", response_model=schemas.CommentOut)
@@ -337,11 +424,11 @@ def add_comment(
     current_user: models.User = Depends(auth.get_current_user)
 ):
     ticket = db.query(models.Ticket).filter(models.Ticket.id == ticket_id).first()
-    if not ticket: 
-        raise HTTPException(status_code=404, detail="Ticket not found")
+    if not ticket: raise HTTPException(status_code=404, detail="Ticket not found")
     
     comment = models.TicketComment(ticket_id=ticket_id, user_id=current_user.id, message=payload.message)
     db.add(comment)
     db.commit()
     db.refresh(comment)
     return comment
+

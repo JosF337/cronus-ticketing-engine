@@ -87,12 +87,13 @@ class Ticket(Base):
     priority = Column(Integer, default=3)
     sub_status = Column(String(100), nullable=True)
     
-    # Visibility Flags
+    # Visibility & Protocol Flags
     is_privatized = Column(Boolean, default=False) 
-    
-    # PHASE 2 ADDITION: Global Broadcast Flag
     is_public_alert = Column(Boolean, default=False) 
     
+    # V2.2 ADDITIONS: Analytics and SLA isolation
+    is_impact_log = Column(Boolean, default=False) 
+    manager_approval_time = Column(DateTime, nullable=True)
     release_time = Column(DateTime, nullable=True)
 
     target_dept = relationship("Department", back_populates="tickets")
@@ -138,3 +139,5 @@ class ImpactTracker(Base):
 
     ticket = relationship("Ticket", back_populates="impacts")
     user = relationship("User")
+
+    

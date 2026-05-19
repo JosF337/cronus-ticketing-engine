@@ -1,54 +1,125 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cronus | V2 Dashboard</title>
+    <title>Cronus | Command Center V2.1</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <style>
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        slate: { 950: '#020617' } // Deep midnight blue for premium dark mode
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style type="text/tailwindcss">
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;900&display=swap');
         body { font-family: 'Inter', sans-serif; }
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { @apply bg-slate-300 dark:bg-slate-700 rounded-full; }
+        ::-webkit-scrollbar-thumb:hover { @apply bg-slate-400 dark:bg-slate-600; }
+        .dark select option { @apply bg-slate-900 text-slate-100; }
+        .dark input::placeholder, .dark textarea::placeholder { @apply text-slate-500; }
     </style>
     <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
 </head>
-<body class="bg-[#F8FAFC] text-slate-900 min-h-screen relative selection:bg-rose-200">
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-300 min-h-screen relative transition-colors duration-300">
 
-    <header class="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40">
-        <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-            <img src="/static/logo-horizontal.png" alt="Cronus Steel Detailing" class="h-10 w-auto hover:scale-105 transition-transform cursor-pointer">
-            <!-- 
-            <div class="flex items-center gap-3">
-                <div class="w-8 h-8 bg-slate-900 rounded-lg flex items-center justify-center shadow-sm">
-                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+    <header class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80 sticky top-0 z-40 transition-colors duration-300">
+        <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <img src="/static/logo-horizontal.png" alt="Cronus System" class="h-8 w-auto dark:brightness-200 dark:contrast-100 cursor-pointer" onclick="location.reload()">
+                <div class="hidden md:flex items-center gap-2 pl-4 border-l border-slate-200 dark:border-slate-700">
+                    <span id="user-badge-role" class="text-[10px] font-black tracking-widest uppercase bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-400 px-2 py-1 rounded-md">Connecting...</span>
+                    <span id="user-badge-name" class="text-sm font-bold text-slate-600 dark:text-slate-400">Loading User</span>
                 </div>
-                <span class="font-black text-lg tracking-tight">Cronus Ticketing</span>
             </div>
-            -->
-            <button onclick="logout()" class="text-sm font-bold text-slate-400 hover:text-rose-500 transition-colors">Sign Out</button>
+            
+            <div class="flex items-center gap-6">
+                <button onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" class="text-slate-400 hover:text-indigo-500 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+                </button>
+                <button onclick="logout()" class="text-sm font-bold text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 transition-colors">Terminate Session</button>
+            </div>
         </div>
     </header>
 
-    <main id="app-viewport" class="max-w-6xl mx-auto p-6 pb-32">
-        </main>
-
-    <nav class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur-xl border border-slate-200 px-6 py-3 rounded-full shadow-2xl flex items-center space-x-6 z-50">
+    <main class="max-w-7xl mx-auto p-6 pb-32">
         
-        <button onclick="loadView('home')" class="text-slate-400 hover:text-slate-900 transition-colors group p-2">
-            <svg class="w-6 h-6 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
-        </button>
-        
-        <button onclick="loadView('raise')" class="text-white bg-blue-600 hover:bg-blue-700 px-6 py-2.5 rounded-full transition-all flex items-center gap-2 shadow-lg shadow-blue-500/30 hover:scale-105">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4"></path></svg>
-            <span class="text-sm font-black tracking-wide">NEW REQUEST</span>
-        </button>
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+            <div>
+                <h1 class="text-3xl font-black text-slate-900 dark:text-white tracking-tight" id="page-title">Active Desk</h1>
+                <p class="text-slate-500 dark:text-slate-400 font-medium mt-1 text-sm" id="page-subtitle">Your departmental workflow and outbound signals.</p>
+            </div>
+            <button onclick="renderRaiseTicket(document.getElementById('app-viewport'))" class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-lg shadow-indigo-500/30 flex items-center gap-2 hover:scale-105 active:scale-95">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
+                NEW REQUEST
+            </button>
+        </div>
 
-        <button onclick="loadView('admin')" id="nav-admin" class="hidden text-slate-400 hover:text-slate-900 transition-colors group p-2">
-            <svg class="w-6 h-6 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
-        </button>
-    </nav>
+        <div id="dashboard-controls" class="bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-sm border border-slate-200 dark:border-slate-800 mb-6 flex flex-col xl:flex-row gap-4 justify-between items-center z-20 relative transition-all">
+            
+            <div class="flex space-x-1 bg-slate-50 dark:bg-slate-950/50 p-1 rounded-xl overflow-x-auto w-full xl:w-auto shrink-0">
+                <button onclick="switchTab('active')" id="tab-active" class="px-5 py-2.5 rounded-lg font-bold text-sm transition-all text-indigo-600 bg-white dark:bg-slate-800 shadow-sm whitespace-nowrap">Active Desk</button>
+                <button onclick="switchTab('approvals')" id="tab-approvals" class="px-5 py-2.5 rounded-lg font-bold text-sm transition-all text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 whitespace-nowrap">Approval Queue</button>
+                <button onclick="switchTab('alerts')" id="tab-alerts" class="px-5 py-2.5 rounded-lg font-bold text-sm transition-all text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 whitespace-nowrap">System Alerts</button>
+                <button onclick="switchTab('archive')" id="tab-archive" class="px-5 py-2.5 rounded-lg font-bold text-sm transition-all text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 whitespace-nowrap">Archive</button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto xl:justify-end">
+                
+                <div class="relative w-full sm:w-auto grow max-w-xs">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                    </div>
+                    <input type="text" id="search-bar" placeholder="Search signals or ID..." onkeyup="debounceSearch()" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl pl-9 pr-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 transition-all">
+                </div>
+
+                <select id="filter-scope" onchange="fetchAndRenderTickets(true)" class="hidden bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                    <option value="my_signals">Scope: My Signals</option>
+                    <option value="direct_team">Scope: Direct Team</option>
+                    <option value="full_downline">Scope: Full Downline</option>
+                </select>
+                
+                <select id="filter-state" onchange="fetchAndRenderTickets(true)" class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                    <option value="ALL">State: All Tickets</option>
+                    <option value="OUTBOUND">State: Outbound</option>
+                    <option value="OPEN">State: Unclaimed</option>
+                    <option value="IN_PROGRESS">State: In-Progress</option>
+                    <option value="MY_CLAIMS">State: My Tasks</option>
+                </select>
+
+                <select id="sort-by" onchange="fetchAndRenderTickets(true)" class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                    <option value="date_desc">Sort: Newest First</option>
+                    <option value="date_asc">Sort: Oldest First</option>
+                    <option value="priority">Sort: Priority (Critical)</option>
+                    <option value="dept">Sort: Target Department</option>
+                </select>
+
+                <button id="btn-admin-matrix" onclick="loadView('admin')" class="hidden bg-slate-900 dark:bg-slate-800 hover:bg-black dark:hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 transition-colors items-center gap-2">
+                    Control Matrix
+                </button>
+            </div>
+        </div>
+        
+        <div id="app-viewport" class="min-h-[400px]">
+            <div id="ticket-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                <div class="animate-pulse bg-slate-200 dark:bg-slate-800 h-64 rounded-3xl"></div>
+                <div class="animate-pulse bg-slate-200 dark:bg-slate-800 h-64 rounded-3xl"></div>
+                <div class="animate-pulse bg-slate-200 dark:bg-slate-800 h-64 rounded-3xl"></div>
+            </div>
+            <div id="pagination-controls" class="mt-10 flex justify-center gap-4"></div>
+        </div>
+
+    </main>
 
     <script src="/static/js/app.js"></script>
 </body>
