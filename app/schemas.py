@@ -54,8 +54,10 @@ class UserOut(UserBase):
 class UserMinimal(BaseModel):
     empid: int
     name: str
+    dept_id: Optional[int] = None  # V2.3: Required for Sender Dept mapping
+    role: Optional[str] = None     # V2.3: Required for S.Admin identification
     model_config = ConfigDict(from_attributes=True)
-
+    
 # --- Token & Security Schemas ---
 class Token(BaseModel):
     access_token: str
@@ -160,3 +162,8 @@ class TicketLogOut(BaseModel):
     status_change: str
     timestamp: datetime
     model_config = ConfigDict(from_attributes=True)
+
+# --- V2.3 ESCALATION SCHEMA ---
+class BroadcastEscalation(BaseModel):
+    title: str
+    message: str

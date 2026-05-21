@@ -63,6 +63,7 @@ def create_ticket(
     message: str = Form(...),
     priority: int = Form(3),  
     is_privatized: bool = Form(False),
+    is_public_alert: bool = Form(False), # V2.3 ADDITION: The Broadcast Flag
     file: UploadFile = File(None),
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(auth.get_current_user)
@@ -84,40 +85,47 @@ def create_ticket(
             shutil.copyfileobj(file.file, buffer)
         file_url = file_path
 
-    # --- THE AUTHORITY CLIMBER ALGORITHM (V2.1) ---
-    distance = category.approval_distance
     assigned_approver_id = None
     auto_approval_status = "Pending"
 
-    # Rule 1: Executive Override
-    if current_user.tier >= 4 or distance == 0:
+    # --- THE BROADCAST ENGINE INTERCEPT (V2.3) ---
+    if is_public_alert:
+        if current_user.role not in ["Admin", "S.Admin"]:
+            raise HTTPException(status_code=403, detail="Only Admins can issue Global Broadcasts.")
+        # Broadcasts instantly bypass managerial endorsement
         auto_approval_status = "Approved"
+        assigned_approver_id = current_user.id
     else:
-        # Rule 2: Distance Targeting (Dist 1 = Tier 2, Dist 2 = Tier 3, Dist 3 = Tier 4)
-        target_tier = distance + 1  
+        # --- THE AUTHORITY CLIMBER ALGORITHM (V2.1) ---
+        distance = category.approval_distance
         
-        current_chain_user = current_user
-        visited_ids = set() 
-        
-        # Rule 3: The Climb (Finding the required authority tier)
-        while current_chain_user.tier < target_tier:
-            visited_ids.add(current_chain_user.id)
+        # Rule 1: Executive Override
+        if current_user.tier >= 4 or distance == 0:
+            auto_approval_status = "Approved"
+        else:
+            # Rule 2: Distance Targeting
+            target_tier = distance + 1  
+            current_chain_user = current_user
+            visited_ids = set() 
             
-            if current_chain_user.reporting_to_id is None:
-                # Rule 4: The Ceiling Failsafe (Top of company reached)
-                auto_approval_status = "Approved"
-                break
+            # Rule 3: The Climb
+            while current_chain_user.tier < target_tier:
+                visited_ids.add(current_chain_user.id)
                 
-            next_manager = db.query(models.User).filter(models.User.id == current_chain_user.reporting_to_id).first()
-            
-            if not next_manager or next_manager.id in visited_ids:
-                auto_approval_status = "Approved"
-                break
+                if current_chain_user.reporting_to_id is None:
+                    auto_approval_status = "Approved"
+                    break
+                    
+                next_manager = db.query(models.User).filter(models.User.id == current_chain_user.reporting_to_id).first()
                 
-            current_chain_user = next_manager
+                if not next_manager or next_manager.id in visited_ids:
+                    auto_approval_status = "Approved"
+                    break
+                    
+                current_chain_user = next_manager
 
-        if auto_approval_status == "Pending":
-            assigned_approver_id = current_chain_user.id
+            if auto_approval_status == "Pending":
+                assigned_approver_id = current_chain_user.id
 
     new_ticket = models.Ticket(
         target_dept_id=category.dept_id,
@@ -126,7 +134,8 @@ def create_ticket(
         message=message,
         priority=priority,
         is_privatized=is_privatized,
-        release_time=datetime.utcnow() + timedelta(minutes=3),
+        is_public_alert=is_public_alert, # Save flag to DB
+        release_time=datetime.utcnow() + timedelta(seconds=5),
         creator_id=current_user.id,
         status="Draft",
         manager_approval=auto_approval_status,
@@ -147,9 +156,6 @@ def create_ticket(
 # ==========================================
 # 3. THE FETCH ENGINE (Views & RBAC Filters)
 # ==========================================
-# ==========================================
-# 3. THE FETCH ENGINE (Views & RBAC Filters)
-# ==========================================
 @router.get("/", response_model=schemas.PaginatedTickets)
 def get_tickets(
     page: int = 1, 
@@ -157,13 +163,26 @@ def get_tickets(
     tab: str = "active", 
     filter_state: str = "ALL", 
     scope: str = "my_signals", 
-    sort_by: str = "date_desc",  # V2.2 ADDITION: Sorting Engine
-    search: str = "",            # V2.2 ADDITION: Search Engine
+    sort_by: str = "date_desc",
+    search: str = "",
     db: Session = Depends(database.get_db), 
     current_user: models.User = Depends(auth.get_current_user)
 ):
-    query = db.query(models.Ticket)
     now = datetime.utcnow()
+
+    # --- BUGFIX 1: AUTO-STATE TRANSITION (Clear the Buffer Backlog) ---
+    # Automatically upgrade expired Drafts to Open so the UI renders the action buttons
+    expired_drafts = db.query(models.Ticket).filter(
+        models.Ticket.status == "Draft", 
+        models.Ticket.release_time <= now
+    ).all()
+    
+    if expired_drafts:
+        for draft in expired_drafts:
+            draft.status = "Open"
+        db.commit()
+
+    query = db.query(models.Ticket)
 
     # --- THE POLICY ENGINE: 3-Minute Buffer Lock ---
     query = query.filter(
@@ -176,9 +195,7 @@ def get_tickets(
     # --- V2.2 SEARCH ENGINE ---
     if search:
         search_term = f"%{search}%"
-        # If the user typed a number, check if it matches a Ticket ID
         id_filter = models.Ticket.id == int(search) if search.isdigit() else text("1=0")
-        
         query = query.filter(
             or_(
                 models.Ticket.title.ilike(search_term),
@@ -187,17 +204,43 @@ def get_tickets(
             )
         )
 
+    # --- BUGFIX 2: THE HIERARCHY SCOPE (Liberated for Active & Archive) ---
+    # The Recursive CTE is now applied to the Active Desk so Leaders get their Global View
+    if current_user.role != "S.Admin" and tab in ["active", "archive"]:
+        if scope == "direct_team":
+            direct_subs = db.query(models.User.id).filter(models.User.reporting_to_id == current_user.id).all()
+            sub_ids = [sub[0] for sub in direct_subs] + [current_user.id]
+            query = query.filter(models.Ticket.creator_id.in_(sub_ids))
+        elif scope == "full_downline":
+            raw_sql = text("""
+                WITH RECURSIVE Subordinates AS (
+                    SELECT id FROM users WHERE reporting_to_id = :mgr_id
+                    UNION ALL
+                    SELECT u.id FROM users u
+                    INNER JOIN Subordinates s ON u.reporting_to_id = s.id
+                )
+                SELECT id FROM Subordinates;
+            """)
+            result = db.execute(raw_sql, {"mgr_id": current_user.id}).fetchall()
+            sub_ids = [row[0] for row in result] + [current_user.id]
+            query = query.filter(models.Ticket.creator_id.in_(sub_ids))
+
     # --- TAB 1: ACTIVE DESK ---
     if tab == "active":
-        query = query.filter(models.Ticket.status.not_in(["Resolved", "Aborted", "Rejected"]))
+        query = query.filter(
+            models.Ticket.status.not_in(["Resolved", "Aborted", "Rejected"]),
+            models.Ticket.is_public_alert == False # BUGFIX 3: Ban Alerts from Active Desk
+        )
         
         if current_user.role != "S.Admin":
-            query = query.filter(
-                or_(
-                    models.Ticket.target_dept_id == current_user.dept_id,
-                    models.Ticket.creator_id == current_user.id
+            if scope == "my_signals":
+                query = query.filter(
+                    or_(
+                        models.Ticket.target_dept_id == current_user.dept_id,
+                        models.Ticket.creator_id == current_user.id,
+                        models.Ticket.handler_id == current_user.id
+                    )
                 )
-            )
             if current_user.tier < 4:
                 query = query.filter(
                     or_(
@@ -226,29 +269,18 @@ def get_tickets(
         query = query.filter(models.Ticket.is_public_alert == True)
 
     # --- TAB 4: THE ARCHIVE ---
+    # --- TAB 4: THE ARCHIVE ---
     elif tab == "archive":
         query = query.filter(models.Ticket.status.in_(["Resolved", "Rejected", "Aborted"]))
         
-        if current_user.role != "S.Admin":
-            if scope == "my_signals" or current_user.tier == 1:
-                query = query.filter(models.Ticket.creator_id == current_user.id)
-            elif scope == "direct_team":
-                direct_subs = db.query(models.User.id).filter(models.User.reporting_to_id == current_user.id).all()
-                sub_ids = [sub[0] for sub in direct_subs] + [current_user.id]
-                query = query.filter(models.Ticket.creator_id.in_(sub_ids))
-            elif scope == "full_downline":
-                raw_sql = text("""
-                    WITH RECURSIVE Subordinates AS (
-                        SELECT id FROM users WHERE reporting_to_id = :mgr_id
-                        UNION ALL
-                        SELECT u.id FROM users u
-                        INNER JOIN Subordinates s ON u.reporting_to_id = s.id
-                    )
-                    SELECT id FROM Subordinates;
-                """)
-                result = db.execute(raw_sql, {"mgr_id": current_user.id}).fetchall()
-                sub_ids = [row[0] for row in result] + [current_user.id]
-                query = query.filter(models.Ticket.creator_id.in_(sub_ids))
+        # FIX: Allow the user to see tickets they created AND tickets they handled
+        if current_user.role != "S.Admin" and scope == "my_signals":
+            query = query.filter(
+                or_(
+                    models.Ticket.creator_id == current_user.id,
+                    models.Ticket.handler_id == current_user.id
+                )
+            )
 
     # --- V2.2 SORTING ENGINE EXECUTION ---
     if sort_by == "date_desc":
@@ -256,7 +288,6 @@ def get_tickets(
     elif sort_by == "date_asc":
         query = query.order_by(asc(models.Ticket.created_at))
     elif sort_by == "priority":
-        # Ascending because 1 (Critical) is lower than 5 (Non-Urgent)
         query = query.order_by(asc(models.Ticket.priority), desc(models.Ticket.created_at))
     elif sort_by == "dept":
         query = query.order_by(asc(models.Ticket.target_dept_id), desc(models.Ticket.created_at))
@@ -267,6 +298,7 @@ def get_tickets(
     tickets = query.offset((page - 1) * limit).limit(limit).all()
     
     return {"total_count": total_count, "page": page, "limit": limit, "tickets": tickets}
+
 
 # ==========================================
 # 4. TICKET ACTIONS & BUFFER CONTROLS
@@ -431,4 +463,61 @@ def add_comment(
     db.commit()
     db.refresh(comment)
     return comment
+
+
+
+# ==========================================
+# ESCALATION ENGINE (Option C: Clone & Subsume)
+# ==========================================
+@router.post("/{ticket_id}/escalate", response_model=schemas.TicketOut)
+def escalate_to_broadcast(
+    ticket_id: int, 
+    payload: schemas.BroadcastEscalation, 
+    db: Session = Depends(database.get_db), 
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    # 1. Verify Authority
+    if current_user.role not in ["Admin", "S.Admin"]:
+        raise HTTPException(status_code=403, detail="Only Admins can escalate to Broadcasts.")
+
+    original_ticket = db.query(models.Ticket).filter(models.Ticket.id == ticket_id).first()
+    if not original_ticket or original_ticket.is_public_alert:
+        raise HTTPException(status_code=400, detail="Invalid ticket or already a broadcast.")
+
+    # 2. The Clone: Create the new professional Broadcast Ticket
+    broadcast = models.Ticket(
+        target_dept_id=original_ticket.target_dept_id,
+        category_id=original_ticket.category_id,
+        title=f"[SYSTEM ALERT] {payload.title}",
+        message=payload.message,
+        priority=1,  # Force to Critical
+        is_privatized=False,
+        is_public_alert=True,
+        creator_id=current_user.id,
+        status="Open",
+        manager_approval="Approved",
+        attachment_path=original_ticket.attachment_path, # Inherit file
+        release_time=datetime.utcnow() # <--- THE FIX: Instantly bypass the 3-min buffer
+    )
+    db.add(broadcast)
+    db.flush() # Generate the new ID immediately so we can reference it
+
+    # 3. The Subsume: Close the original panicked user's ticket
+    original_ticket.status = "Resolved"
+    original_ticket.sub_status = "Escalated to Broadcast"
+    original_ticket.handler_id = current_user.id
+
+    # 4. The Breadcrumb: Leave an automated system comment for the original user
+    sys_comment = models.TicketComment(
+        ticket_id=original_ticket.id,
+        user_id=current_user.id,
+        message=f"🛡️ SYSTEM ACTION: This issue has been verified and escalated to a Global Broadcast (Ref: ID-{broadcast.id}). Your individual ticket is now closed."
+    )
+    db.add(sys_comment)
+    
+    # Commit everything atomically
+    db.commit()
+    db.refresh(broadcast)
+    
+    return broadcast
 

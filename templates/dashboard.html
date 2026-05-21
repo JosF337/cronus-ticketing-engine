@@ -65,31 +65,31 @@
             </button>
         </div>
 
-        <div id="dashboard-controls" class="bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-sm border border-slate-200 dark:border-slate-800 mb-6 flex flex-col xl:flex-row gap-4 justify-between items-center z-20 relative transition-all">
+        <div id="dashboard-controls" class="bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-sm border border-slate-200 dark:border-slate-800 mb-6 flex flex-col 2xl:flex-row gap-4 justify-between items-center z-20 relative transition-all">
             
-            <div class="flex space-x-1 bg-slate-50 dark:bg-slate-950/50 p-1 rounded-xl overflow-x-auto w-full xl:w-auto shrink-0">
+            <div class="flex space-x-1 bg-slate-50 dark:bg-slate-950/50 p-1 rounded-xl overflow-x-auto w-full 2xl:w-auto shrink-0">
                 <button onclick="switchTab('active')" id="tab-active" class="px-5 py-2.5 rounded-lg font-bold text-sm transition-all text-indigo-600 bg-white dark:bg-slate-800 shadow-sm whitespace-nowrap">Active Desk</button>
                 <button onclick="switchTab('approvals')" id="tab-approvals" class="px-5 py-2.5 rounded-lg font-bold text-sm transition-all text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 whitespace-nowrap">Approval Queue</button>
                 <button onclick="switchTab('alerts')" id="tab-alerts" class="px-5 py-2.5 rounded-lg font-bold text-sm transition-all text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 whitespace-nowrap">System Alerts</button>
                 <button onclick="switchTab('archive')" id="tab-archive" class="px-5 py-2.5 rounded-lg font-bold text-sm transition-all text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 whitespace-nowrap">Archive</button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto xl:justify-end">
+            <div class="flex flex-wrap items-center justify-start 2xl:justify-end gap-2.5 w-full 2xl:w-auto">
                 
-                <div class="relative w-full sm:w-auto grow max-w-xs">
+                <div class="relative flex-grow sm:flex-grow-0 w-full sm:w-auto sm:min-w-[200px]">
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                         <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     </div>
                     <input type="text" id="search-bar" placeholder="Search signals or ID..." onkeyup="debounceSearch()" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl pl-9 pr-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 transition-all">
                 </div>
 
-                <select id="filter-scope" onchange="fetchAndRenderTickets(true)" class="hidden bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                <select id="filter-scope" onchange="fetchAndRenderTickets(true)" class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer shrink-0">
                     <option value="my_signals">Scope: My Signals</option>
                     <option value="direct_team">Scope: Direct Team</option>
                     <option value="full_downline">Scope: Full Downline</option>
                 </select>
                 
-                <select id="filter-state" onchange="fetchAndRenderTickets(true)" class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                <select id="filter-state" onchange="fetchAndRenderTickets(true)" class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer shrink-0">
                     <option value="ALL">State: All Tickets</option>
                     <option value="OUTBOUND">State: Outbound</option>
                     <option value="OPEN">State: Unclaimed</option>
@@ -97,14 +97,14 @@
                     <option value="MY_CLAIMS">State: My Tasks</option>
                 </select>
 
-                <select id="sort-by" onchange="fetchAndRenderTickets(true)" class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                <select id="sort-by" onchange="fetchAndRenderTickets(true)" class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer shrink-0">
                     <option value="date_desc">Sort: Newest First</option>
                     <option value="date_asc">Sort: Oldest First</option>
                     <option value="priority">Sort: Priority (Critical)</option>
                     <option value="dept">Sort: Target Department</option>
                 </select>
 
-                <button id="btn-admin-matrix" onclick="loadView('admin')" class="hidden bg-slate-900 dark:bg-slate-800 hover:bg-black dark:hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 transition-colors items-center gap-2">
+                <button id="btn-admin-matrix" onclick="loadView('admin')" class="hidden bg-slate-900 dark:bg-slate-800 hover:bg-black dark:hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold rounded-xl px-4 py-2.5 transition-colors items-center gap-2 shrink-0">
                     Control Matrix
                 </button>
             </div>
