@@ -1,22 +1,18 @@
-# Use an official, lightweight Python image
+# Use an official Python runtime as a parent image
 FROM python:3.10-slim
 
 # Set the working directory inside the container
-WORKDIR /code
+WORKDIR /app
 
 # Copy the requirements file and install dependencies
-COPY ./requirements.txt /code/requirements.txt
-RUN pip install --no-cache-dir --upgrade -r /code/requirements.txt
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy your actual application code into the container
-COPY ./app /code/app
-COPY ./static /code/static
+# Copy the rest of your application code into the container
+COPY . .
 
-# Create the uploads directory so file attachments don't crash
-RUN mkdir -p /code/static/uploads
-
-# Expose the port FastAPI runs on
+# Expose port 8000 for the FastAPI server inside the container
 EXPOSE 8000
 
-# Command to boot the Uvicorn server
+# Command to run the application
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

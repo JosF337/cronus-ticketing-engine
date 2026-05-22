@@ -1,35 +1,37 @@
 
 services:
+  # 1. THE DATABASE CONTAINER
   db:
     image: mysql:8.0
+    container_name: cronus_mysql
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: super_secure_root_password
-      MYSQL_DATABASE: ticketing_db
-      MYSQL_USER: ticket_admin
-      MYSQL_PASSWORD: secure_ticket_password
+      MYSQL_ROOT_PASSWORD: rootpassword  # Change this!
+      MYSQL_DATABASE: cronus_ticketing_v2
     ports:
-      - "3307:3306"  
+      - "8082:3306" # Maps your computer's 8082 to MySQL's 3306
     volumes:
-      - db_data:/var/lib/mysql  # Keeps data safe even if the container restarts
+      - mysql_data:/var/lib/mysql # This ensures your data isn't deleted if the container restarts
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 10s
+      retries: 10
 
-  # 2. Your FastAPI Container
+  # 2. THE APP CONTAINER
   web:
     build: .
+    container_name: cronus_app
     restart: always
     ports:
-      - "8000:8000"
+      - "8081:8000" # Maps your computer's 8081 to FastAPI's 8000
     environment:
-      # Notice we use "db" as the host instead of "localhost" to talk to the container above!
-      - DATABASE_URL=mysql+pymysql://ticket_admin:secure_ticket_password@db:3306/ticketing_db
-      - SECRET_KEY=your_super_secret_key_here
-      - ALGORITHM=HS256
-      - ACCESS_TOKEN_EXPIRE_MINUTES=10
+      # This tells Python to connect to the 'db' container we defined above
+      - DATABASE_URL=mysql+pymysql://root:rootpassword@db:3306/cronus_ticketing_v2
     depends_on:
-      - db
-    volumes:
-      # Sync the uploads folder so files aren't lost when the container stops
-      - ./static/uploads:/code/static/uploads
+      db:
+        condition: service_healthy # Wait for MySQL to fully start before booting Python
 
 volumes:
-  db_data:
+  mysql_data: # Creates a persistent hard drive for your database
+
+  

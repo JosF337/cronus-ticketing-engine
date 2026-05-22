@@ -1,12 +1,11 @@
 import os
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker, declarative_base
 
 # Pull the connection string from Docker, or fallback to your local one for desktop testing
 SQLALCHEMY_DATABASE_URL = os.getenv(
     "DATABASE_URL", 
-    "mysql+pymysql://root:your_local_password@localhost:3306/your_local_db"
+    "mysql+pymysql://root:root@localhost:3306/cronus_ticketing_v2"
 )
 
 engine = create_engine(SQLALCHEMY_DATABASE_URL)

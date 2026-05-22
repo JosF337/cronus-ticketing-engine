@@ -1,0 +1,28 @@
+clear all the tables except user and department
+-----------------------------------------------
+
+-- 1. Disable constraints to prevent relation errors
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- 2. Wipe the transactional data and reset all IDs to 1
+TRUNCATE TABLE ticket_comments;
+TRUNCATE TABLE ticket_logs;
+TRUNCATE TABLE impact_tracker;
+TRUNCATE TABLE audit_logs;
+TRUNCATE TABLE tickets;
+
+-- Note: I am NOT truncating ticket_categories here. 
+-- Usually, Routing Rules (Categories) are kept with Departments. 
+-- If you DO want to wipe the Routing Rules as well, uncomment the line below:
+-- TRUNCATE TABLE ticket_categories;
+
+-- 3. Re-enable constraints immediately
+SET FOREIGN_KEY_CHECKS = 1;
+
+_______________________________________________
+
+Buffer time change (currently running 60 secs)
+
+release_time=datetime.utcnow() + timedelta(seconds=10),
+release_time=datetime.utcnow() + timedelta(minutes=3),
+

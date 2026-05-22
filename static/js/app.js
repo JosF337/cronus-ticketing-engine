@@ -585,6 +585,14 @@ window.openTicketModal = function(ticketId) {
         </button>`;
     }
 
+    // ZONE 3.6: Broadcast Management
+    if (ticket.is_public_alert && (currentUser.role === 'Admin' || currentUser.role === 'S.Admin') && ticket.status !== 'Resolved') {
+        actionButtons += `<button onclick="updateTicketStatus(${ticket.id}, 'Resolved', 'Broadcast Terminated'); closeModal();" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black tracking-widest uppercase py-3 rounded-xl transition-colors mb-4 shadow-lg shadow-emerald-500/30 flex justify-center items-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+            Resolve & Archive Broadcast
+        </button>`;
+    }
+
     if (ticket.status === 'Draft' && ticket.creator_id === currentUser.id) {
         actionButtons += `<button onclick="updateTicketStatus(${ticket.id}, 'Aborted'); closeModal();" class="w-full bg-rose-500 hover:bg-rose-400 text-white font-bold py-3 rounded-xl transition-colors shadow-lg shadow-rose-500/30 mt-4">Abort Transmission</button>`;
     } else if (activeTab === 'active' && ticket.status === 'Open' && (currentUser.dept_id === ticket.target_dept_id || currentUser.role === 'S.Admin')) {
@@ -637,6 +645,7 @@ window.openTicketModal = function(ticketId) {
     }
 
     // ZONE 5: Communication Thread
+    // ZONE 5: Communication Thread
     let chatHtml = '';
     if (ticket.comments && ticket.comments.length > 0) {
         chatHtml = ticket.comments.map(c => `
@@ -650,6 +659,11 @@ window.openTicketModal = function(ticketId) {
     } else {
         chatHtml = `<p class="text-xs text-slate-400 font-bold text-center py-6 border border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">No communication history. Start the conversation below.</p>`;
     }
+
+    // THE SECURITY LOCKOUT LOGIC
+    const isTicketActive = !['Resolved', 'Rejected', 'Aborted'].includes(ticket.status);
+    const hasChatAuth = (currentUser.id === ticket.creator_id || currentUser.id === ticket.handler_id || currentUser.role === 'Admin' || currentUser.role === 'S.Admin');
+    const canComment = isTicketActive && hasChatAuth;
 
     closeModal();
     const modalDiv = document.createElement('div');
@@ -691,10 +705,17 @@ window.openTicketModal = function(ticketId) {
                 <div class="border-t border-slate-100 dark:border-slate-800 pt-8">
                     <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-6">Live Communication Thread</h4>
                     <div class="mb-6 px-2">${chatHtml}</div>
+                    
+                    ${canComment ? `
                     <div class="flex gap-3 bg-slate-50 dark:bg-slate-800/50 p-2 rounded-2xl border border-slate-200 dark:border-slate-700">
                         <input type="text" id="comment-msg-${ticket.id}" placeholder="Type an update or question..." class="flex-1 bg-transparent px-4 py-2 text-sm font-bold outline-none dark:text-white" onkeypress="if(event.key==='Enter') postComment(event, ${ticket.id})">
                         <button onclick="postComment(event, ${ticket.id})" class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2 rounded-xl font-bold transition-colors shadow-md">Transmit</button>
                     </div>
+                    ` : `
+                    <div class="bg-slate-100 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700 text-center">
+                        <p class="text-xs font-bold text-slate-500 dark:text-slate-400">🔒 Communication thread is locked or restricted.</p>
+                    </div>
+                    `}
                 </div>
                 ` : ''}
             </div>

@@ -135,7 +135,7 @@ def create_ticket(
         priority=priority,
         is_privatized=is_privatized,
         is_public_alert=is_public_alert, # Save flag to DB
-        release_time=datetime.utcnow() + timedelta(seconds=5),
+        release_time=datetime.utcnow() + timedelta(seconds=60),
         creator_id=current_user.id,
         status="Draft",
         manager_approval=auto_approval_status,
@@ -265,9 +265,12 @@ def get_tickets(
             query = query.filter(models.Ticket.manager_approval == "Pending")
 
     # --- TAB 3: SYSTEM ALERTS ---
+    # --- TAB 3: SYSTEM ALERTS ---
     elif tab == "alerts":
-        query = query.filter(models.Ticket.is_public_alert == True)
-
+        query = query.filter(
+            models.Ticket.is_public_alert == True,
+            models.Ticket.status.not_in(["Resolved", "Rejected", "Aborted"])
+        )
     # --- TAB 4: THE ARCHIVE ---
     # --- TAB 4: THE ARCHIVE ---
     elif tab == "archive":
@@ -458,12 +461,20 @@ def add_comment(
     ticket = db.query(models.Ticket).filter(models.Ticket.id == ticket_id).first()
     if not ticket: raise HTTPException(status_code=404, detail="Ticket not found")
     
+    # --- SECURITY LOCK 1: State-Based Lock ---
+    if ticket.status in ["Resolved", "Rejected", "Aborted"]:
+        raise HTTPException(status_code=403, detail="Communication thread is locked for closed tickets.")
+        
+    # --- SECURITY LOCK 2: Role-Based Access Control ---
+    if current_user.role not in ["Admin", "S.Admin"]:
+        if current_user.id not in [ticket.creator_id, ticket.handler_id]:
+            raise HTTPException(status_code=403, detail="Unauthorized to comment on this ticket.")
+    
     comment = models.TicketComment(ticket_id=ticket_id, user_id=current_user.id, message=payload.message)
     db.add(comment)
     db.commit()
     db.refresh(comment)
     return comment
-
 
 
 # ==========================================
